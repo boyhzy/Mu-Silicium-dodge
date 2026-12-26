@@ -338,9 +338,12 @@ WindowsBootEntry (
   EFI_DEVICE_PATH_PROTOCOL *DevicePath;
 
   WinBootDiag (L"WBD0", L"entry");
-  Status = EFI_SUCCESS; /* RPM disabled for A/B test */
-  (VOID)ReservePlatformMemory;
-  WinBootDiag (L"WBD1", L"RPM off");
+  Status = ReservePlatformMemory ();
+  if (EFI_ERROR (Status)) {
+    WinBootDiag (L"WBD1", L"RPM %r", Status);
+    return Status;
+  }
+  WinBootDiag (L"WBD1", L"RPM ok");
   Status = gBS->LocateProtocol (&gEfiUsbMsdProtocolGuid, NULL, (VOID **)&Msd);
   if (!EFI_ERROR (Status) && Msd->StopDevice != NULL) {
     Status = Msd->StopDevice (Msd);
