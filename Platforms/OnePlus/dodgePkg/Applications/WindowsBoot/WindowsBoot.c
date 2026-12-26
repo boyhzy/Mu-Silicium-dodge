@@ -339,6 +339,7 @@ WindowsBootEntry (
 
   WinBootDiag (L"WBD0", L"entry");
   Status = EFI_SUCCESS; /* RPM disabled for A/B test */
+  (VOID)ReservePlatformMemory;
   WinBootDiag (L"WBD1", L"RPM off");
   Status = gBS->LocateProtocol (&gEfiUsbMsdProtocolGuid, NULL, (VOID **)&Msd);
   if (!EFI_ERROR (Status) && Msd->StopDevice != NULL) {
