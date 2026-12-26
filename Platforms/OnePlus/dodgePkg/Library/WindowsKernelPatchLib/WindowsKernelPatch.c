@@ -232,6 +232,7 @@ ExitWindowsBootServices (
   if (EFI_ERROR (Status)) {
     return Status;
   }
+  PatchLoadedImages ((EFI_MEMORY_DESCRIPTOR *)mMemoryMap, Size, Stride);
   for (Offset = 0; Offset < Size; Offset += Stride) {
     Descriptor = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)mMemoryMap + Offset);
     if (Descriptor->Type != EfiLoaderCode ||
