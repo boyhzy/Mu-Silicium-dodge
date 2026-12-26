@@ -184,6 +184,8 @@ PatchLoadedImages (
   )
 {
 
+  UINTN Offset;
+
   for (Offset = 0; Offset + Stride <= MapSize; Offset += Stride) {
     EFI_MEMORY_DESCRIPTOR *Desc = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
     UINT8                 *Start = (UINT8 *)(UINTN)Desc->PhysicalStart;
@@ -222,7 +224,6 @@ ExitWindowsBootServices (
   UINTN Size = sizeof (mMemoryMap);
   UINTN Key;
   UINTN Stride;
-  UINTN Offset;
   UINT32 Version;
 
   Status = gBS->GetMemoryMap (&Size, (EFI_MEMORY_DESCRIPTOR *)mMemoryMap,
