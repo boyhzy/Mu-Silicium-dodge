@@ -390,6 +390,34 @@ ReservePlatformMemory (VOID)
       Status = EFI_SUCCESS;
     }
   }
+  if (!EFI_ERROR (Status)) {
+    //
+    // Reserve the protected/hole range reported by WHEA CPER
+    // (SEA physical addresses 0xBDA00000 / 0xBE200000 / 0xBE202000).
+    //
+    UINT64 HoleBase = 0xBD930000ULL;
+    UINT64 HoleEnd  = 0xBE400000ULL;
+    for (Offset = 0; Offset < MapSize; Offset += DescriptorSize) {
+      Descriptor = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
+      if (Descriptor->Type != EfiConventionalMemory) {
+        continue;
+      }
+      {
+        UINT64 DStart = Descriptor->PhysicalStart;
+        UINT64 DEnd = DStart + EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages);
+        UINT64 OStart = MAX (DStart, HoleBase);
+        UINT64 OEnd = MIN (DEnd, HoleEnd);
+        for (UINT64 A = OStart; A < OEnd; A += EFI_PAGE_SIZE) {
+          EFI_PHYSICAL_ADDRESS P = (EFI_PHYSICAL_ADDRESS)A;
+          EFI_STATUS HS = gBS->AllocatePages (AllocateAddress, EfiReservedMemoryType, 1, &P);
+          if (EFI_ERROR (HS)) {
+            WinBootDiag (L"HOLE", L"fail %lx %r", A, HS);
+          }
+        }
+      }
+    }
+    WinBootDiag (L"HOLE", L"done");
+  }
   {
     UINTN FSize = 0;
     UINTN FKey = 0;
