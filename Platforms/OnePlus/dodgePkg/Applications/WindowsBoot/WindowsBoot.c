@@ -24,7 +24,7 @@
 #include "Pcie0.h"
 
 STATIC EFI_GUID mWinBootDiagGuid = { 0x5b1f3e6a, 0x2c44, 0x4a2e, { 0x9b, 0x1f, 0x3c, 0xd7, 0x55, 0x10, 0xe2, 0x71 } };
-STATIC CHAR16 mDiagBuf[1024];
+STATIC CHAR16 mDiagBuf[8192];
 STATIC UINTN  mDiagLen = 0;
 
 STATIC VOID
@@ -388,6 +388,41 @@ ReservePlatformMemory (VOID)
         }
       }
       Status = EFI_SUCCESS;
+    }
+  }
+  {
+    UINTN FSize = 0;
+    UINTN FKey = 0;
+    UINTN FStride = 0;
+    UINT32 FVer = 0;
+    EFI_MEMORY_DESCRIPTOR *FMap = NULL;
+    EFI_STATUS FStatus = gBS->GetMemoryMap (&FSize, FMap, &FKey, &FStride, &FVer);
+    while (FStatus == EFI_BUFFER_TOO_SMALL) {
+      if (FMap != NULL) {
+        FreePool (FMap);
+      }
+      FMap = AllocatePool (FSize + 2 * FStride);
+      if (FMap == NULL) {
+        break;
+      }
+      FStatus = gBS->GetMemoryMap (&FSize, FMap, &FKey, &FStride, &FVer);
+    }
+    if (!EFI_ERROR (FStatus) && FMap != NULL) {
+      UINTN ConvCount = 0;
+      UINT64 ConvBytes = 0;
+      for (UINTN Off = 0; Off + FStride <= FSize; Off += FStride) {
+        EFI_MEMORY_DESCRIPTOR *D = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)FMap + Off);
+        if (D->Type != EfiConventionalMemory) {
+          continue;
+        }
+        ConvCount++;
+        ConvBytes += EFI_PAGES_TO_SIZE (D->NumberOfPages);
+        WinBootDiag (L"CMAP", L"C %lx %lx", (UINT64)D->PhysicalStart, (UINT64)EFI_PAGES_TO_SIZE (D->NumberOfPages));
+      }
+      WinBootDiag (L"CMAP", L"tot %u %lx", (UINT32)ConvCount, ConvBytes);
+      FreePool (FMap);
+    } else if (FMap != NULL) {
+      FreePool (FMap);
     }
   }
 done:
