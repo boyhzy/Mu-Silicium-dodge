@@ -183,7 +183,6 @@ PatchLoadedImages (
   IN UINTN                 Stride
   )
 {
-  UINTN Offset;
 
   for (Offset = 0; Offset + Stride <= MapSize; Offset += Stride) {
     EFI_MEMORY_DESCRIPTOR *Desc = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
@@ -219,7 +218,6 @@ ExitWindowsBootServices (
   IN UINTN MapKey
   )
 {
-  EFI_MEMORY_DESCRIPTOR *Descriptor;
   EFI_STATUS Status;
   UINTN Size = sizeof (mMemoryMap);
   UINTN Key;
@@ -233,32 +231,6 @@ ExitWindowsBootServices (
     return Status;
   }
   PatchLoadedImages ((EFI_MEMORY_DESCRIPTOR *)mMemoryMap, Size, Stride);
-  for (Offset = 0; Offset < Size; Offset += Stride) {
-    Descriptor = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)mMemoryMap + Offset);
-    if (Descriptor->Type != EfiLoaderCode ||
-        !IsWinloadMemory (Descriptor->PhysicalStart,
-          EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages))) {
-      continue;
-    }
-    Status = SetWinloadProtection (Descriptor->PhysicalStart,
-      EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages), FALSE);
-    if (EFI_ERROR (Status)) {
-      return Status;
-    }
-    Status = InstallTransferToKernelPatch (HummerAmuPatchStart,
-      HummerAmuPatchEnd - HummerAmuPatchStart);
-    if (EFI_ERROR (Status)) {
-      SetWinloadProtection (Descriptor->PhysicalStart,
-        EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages), TRUE);
-      return Status;
-    }
-    Status = SetWinloadProtection (Descriptor->PhysicalStart,
-      EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages), TRUE);
-    if (EFI_ERROR (Status)) {
-      return Status;
-    }
-    break;
-  }
   UninstallWindowsKernelPatch ();
   return gBS->ExitBootServices (ImageHandle, MapKey);
 }
