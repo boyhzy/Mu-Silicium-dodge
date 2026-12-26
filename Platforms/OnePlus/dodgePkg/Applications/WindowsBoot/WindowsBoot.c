@@ -315,6 +315,81 @@ ReservePlatformMemory (VOID)
       }
     }
   }
+  if (!EFI_ERROR (Status)) {
+    //
+    // Reserve the device tree reserved-memory regions (Gunyah, modem,
+    // firmware, camera, ...) so Windows never receives them as RAM.
+    //
+    INT32 ResNode = -1;
+    INT32 Child;
+    if (Map != NULL) {
+      FreePool (Map);
+      Map = NULL;
+    }
+    MapSize = 0;
+    Status = gBS->GetMemoryMap (&MapSize, Map, &MapKey, &DescriptorSize, &Version);
+    while (Status == EFI_BUFFER_TOO_SMALL) {
+      if (Map != NULL) {
+        FreePool (Map);
+      }
+      BufferSize = MapSize + 2 * DescriptorSize;
+      Map = AllocatePool (BufferSize);
+      if (Map == NULL) {
+        return EFI_OUT_OF_RESOURCES;
+      }
+      MapSize = BufferSize;
+      Status = gBS->GetMemoryMap (&MapSize, Map, &MapKey, &DescriptorSize, &Version);
+    }
+    if (!EFI_ERROR (Status)) {
+      for (Child = FdtFirstSubnode (Dtb, 0); Child >= 0; Child = FdtNextSubnode (Dtb, Child)) {
+        INT32 NameLength = 0;
+        CONST CHAR8 *NodeName = FdtGetName (Dtb, Child, &NameLength);
+        if (NodeName != NULL && AsciiStrCmp (NodeName, "reserved-memory") == 0) {
+          ResNode = Child;
+          break;
+        }
+      }
+      if (ResNode >= 0) {
+        for (Child = FdtFirstSubnode (Dtb, ResNode); Child >= 0; Child = FdtNextSubnode (Dtb, Child)) {
+          INT32 RegLength = 0;
+          CONST UINT64 *Reg = FdtGetProp (Dtb, Child, "reg", &RegLength);
+          if (Reg == NULL || RegLength <= 0 || (RegLength % 16) != 0) {
+            continue;
+          }
+          for (UINTN Pair = 0; Pair < (UINTN)(RegLength / 16); Pair++) {
+            UINT64 RBase = SwapBytes64 (ReadUnaligned64 (&Reg[Pair * 2]));
+            UINT64 RSize = SwapBytes64 (ReadUnaligned64 (&Reg[Pair * 2 + 1]));
+            UINT64 REnd;
+            if (RSize == 0 || RSize > MAX_UINT64 - RBase) {
+              continue;
+            }
+            REnd = RBase + RSize;
+            for (Offset = 0; Offset < MapSize; Offset += DescriptorSize) {
+              Descriptor = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + Offset);
+              if (Descriptor->Type != EfiConventionalMemory) {
+                continue;
+              }
+              {
+                UINT64 DStart = Descriptor->PhysicalStart;
+                UINT64 DEnd = DStart + EFI_PAGES_TO_SIZE (Descriptor->NumberOfPages);
+                UINT64 OStart = MAX (DStart, RBase);
+                UINT64 OEnd = MIN (DEnd, REnd);
+                if (OStart < OEnd) {
+                  EFI_STATUS ResStatus = gBS->AllocatePages (
+                    AllocateAddress, EfiReservedMemoryType,
+                    EFI_SIZE_TO_PAGES ((UINTN)(OEnd - OStart)), (EFI_PHYSICAL_ADDRESS *)&OStart);
+                  if (EFI_ERROR (ResStatus)) {
+                    WinBootDiag (L"WBD8", L"resv %lx %r", (UINT64)RBase, ResStatus);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      Status = EFI_SUCCESS;
+    }
+  }
 done:
   if (Map != NULL) {
     FreePool (Map);
